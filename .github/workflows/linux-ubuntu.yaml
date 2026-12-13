@@ -1,5 +1,5 @@
 # GitHub Actions Scripts
-# Copyright (C) 2021-2026 by Thomas Dreibholz
+# Copyright (C) 2021-2027 by Thomas Dreibholz
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -16,7 +16,7 @@
 #
 # Contact: dreibh@simula.no
 
-name: Debian Linux CI Tests
+name: Ubuntu Linux CI Tests
 
 on:
   push:
@@ -36,18 +36,20 @@ jobs:
     strategy:
       matrix:
         include:
-          # ====== Debian Linux =============================================
-          - label: "Debian 13 (Trixie) with GCC"
-            image: debian:trixie
+          # ====== Ubuntu Linux =============================================
+          - label: "Ubuntu 26.04 (Resolute Raccoon) with GCC"
+            image: ubuntu:26.04
             cc: gcc
             cxx: g++
-          - label: "Debian 12 (Bookworm) with GCC"
-            image: debian:bookworm
+          - label: "Ubuntu 24.04 (Noble Numbat) with GCC"
+            image: ubuntu:24.04
             cc: gcc
             cxx: g++
 
     # ###### Build commands #################################################
     name: ${{ matrix.label }}
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     container:
       image: ${{ matrix.image }}
@@ -69,27 +71,29 @@ jobs:
     strategy:
       matrix:
         include:
-          # ====== Debian Linux =============================================
-          - label: "Debian 13 (Trixie) with GCC/i386"
-            arch: i386
-            distro: trixie
-            cc: gcc
-            cxx: g++
-          - label: "Debian 13 (Trixie) with Clang/ARMv7"
-            arch: arm32v7
-            distro: trixie
+          # ====== Ubuntu Linux =============================================
+          - label: "Ubuntu 26.04 (Resolute Raccoon) with Clang/ARMv8"
+            arch: aarch64
+            distro: ubuntu26.04
             cc: clang
             cxx: clang++
+          - label: "Ubuntu 26.04 (Resolute Raccoon) with GCC/RISC-V"
+            arch: riscv64
+            distro: ubuntu26.04
+            cc: gcc
+            cxx: g++
 
     # ###### Build commands #################################################
     name: ${{ matrix.label }}
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       # NOTE: dreibh/run-on-arch-action provides the upstream
       #       uraimo/run-on-arch-action action, with additional dockerfiles
       #       needed for the builds here!
-      - uses: dreibh/run-on-arch-action@dreibh/tests
+      - uses: dreibh/run-on-arch-action@master
         name: Build
         id: build
         with:
@@ -105,14 +109,16 @@ jobs:
   # #### Build Packages                                                  ####
   # #########################################################################
   Package:
-    name: Debian Packaging
+    name: Ubuntu Packaging
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Packaging
         shell: bash
         run: |
-          sudo CC=gcc CXX=g++ OS=debian DIST=trixie ARCH= ci/ci-setup   package
-          sudo CC=gcc CXX=g++ OS=debian DIST=trixie ARCH= ci/ci-install package
-          sudo CC=gcc CXX=g++ OS=debian DIST=trixie ARCH= ci/ci-build   package
-          # sudo ci/ci-test
+          sudo CC=gcc CXX=g++ OS=ubuntu DIST=resolute ARCH= ci/ci-setup   package
+          sudo CC=gcc CXX=g++ OS=ubuntu DIST=resolute ARCH= ci/ci-install package
+          sudo CC=gcc CXX=g++ OS=ubuntu DIST=resolute ARCH= ci/ci-build   package
+          sudo ci/ci-test
