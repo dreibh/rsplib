@@ -244,16 +244,16 @@ IF (WITH_QT OR WITH_KDE)
    ENDIF()
    IF ((NOT Qt6_FOUND) AND (NOT Qt5_FOUND))
       MESSAGE(FATAL_ERROR
-            "Cannot find Qt! Try:\n"
-            " * Ubuntu/Debian: sudo apt install -y qt6-base-dev\n"
-            " * Fedora:        sudo dnf install -y qt6-qtbase-devel\n"
-            " * OpenSUSE:      sudo zypper install -y qt6-base-devel\n"
-            " * Alpine:        sudo apk add qt6-qtbase-dev\n"
-            " * FreeBSD:       sudo pkg install -y qt6-base\n"
-            " * NetBSD:        sudo pkgin -y install qt6-qtbase\n"
-            " * OpenBSD:       sudo pkg_add qt6-qtbase\n"
-            " * Solaris:       sudo pkg install library/qt6 print/cups\n"
-            " * Apple:         brew install qt")
+              "Cannot find Qt! Try:\n"
+              " * Ubuntu/Debian: sudo apt install -y qt6-base-dev\n"
+              " * Fedora:        sudo dnf install -y qt6-qtbase-devel\n"
+              " * OpenSUSE:      sudo zypper install -y qt6-base-devel\n"
+              " * Alpine:        sudo apk add qt6-qtbase-dev\n"
+              " * FreeBSD:       sudo pkg install -y qt6-base\n"
+              " * NetBSD:        sudo pkgin -y install qt6-qtbase\n"
+              " * OpenBSD:       sudo pkg_add qt6-qtbase\n"
+              " * Solaris:       sudo pkg install library/qt6 print/cups\n"
+              " * Apple:         brew install qt")
    ELSEIF (Qt6_FOUND)
       SET(QT_FOUND TRUE)
       SET(QT_VERSION_MAJOR ${Qt6_VERSION_MAJOR})
@@ -263,27 +263,30 @@ IF (WITH_QT OR WITH_KDE)
    ENDIF()
    MESSAGE("Using Qt version ${QT_VERSION_MAJOR}!")
 
-   FIND_PROGRAM(LRELEASE lrelease lrelease-qt${QT_VERSION_MAJOR}
-                PATHS /usr/pkg/qt${QT_VERSION_MAJOR}/bin
+   FIND_PROGRAM(LRELEASE
+                NAMES lrelease-qt${QT_VERSION_MAJOR}
+                      lrelease${QT_VERSION_MAJOR}
+                      lrelease
+                NAMES_PER_DIR
+                HINTS ${QT_BIN_DIR}
+                      /usr/pkg/qt${QT_VERSION_MAJOR}/bin
                       /usr/local/lib/qt${QT_VERSION_MAJOR}/bin
                       /usr/lib64/qt${QT_VERSION_MAJOR}/bin
-                      /usr/lib/qt${QT_VERSION_MAJOR}/bin
-                      /usr/bin
-                REQUIRED)
+                      /usr/lib/qt${QT_VERSION_MAJOR}/bin)
    IF (LRELEASE)
       MESSAGE("LRelease found: ${LRELEASE}!")
    ELSE()
       MESSAGE(FATAL_ERROR
-             "Cannot find Qt Linguist's LRelease tool! Try:\n"
-             " * Ubuntu/Debian: sudo apt install -y qt6-l10n-tools\n"
-             " * Fedora:        sudo dnf install -y qt6-linguist\n"
-             " * OpenSUSE:      sudo zypper install -y qt6-linguist-devel\n"
-             " * Alpine:        sudo apk add qt6-qttools\n"
-             " * FreeBSD:       sudo pkg install -y qt6-tools\n"
-             " * NetBSD:        sudo pkgin -y install qt6-qttools\n"
-             " * OpenBSD:       sudo pkg_add qt6-qttools\n"
-             " * Solaris:       sudo pkg install library/qt6\n"
-             " * Apple:         brew install qt")
+              "Cannot find Qt Linguist's LRelease tool! Try:\n"
+              " * Ubuntu/Debian: sudo apt install -y qt6-l10n-tools\n"
+              " * Fedora:        sudo dnf install -y qt6-linguist\n"
+              " * OpenSUSE:      sudo zypper install -y qt6-linguist-devel\n"
+              " * Alpine:        sudo apk add qt6-qttools\n"
+              " * FreeBSD:       sudo pkg install -y qt6-tools\n"
+              " * NetBSD:        sudo pkgin -y install qt6-qttools\n"
+              " * OpenBSD:       sudo pkg_add qt6-qttools\n"
+              " * Solaris:       sudo pkg install library/qt6\n"
+              " * Apple:         brew install qt")
    ENDIF()
 ENDIF()
 
