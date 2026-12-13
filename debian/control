@@ -1,6 +1,5 @@
 Source: rsplib
 Section: net
-Priority: optional
 Maintainer: Thomas Dreibholz <thomas.dreibholz@gmail.com>
 Homepage: https://www.nntb.no/~dreibh/rserpool/
 Vcs-Git: https://github.com/dreibh/rsplib.git

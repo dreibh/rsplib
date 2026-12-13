@@ -1,3 +1,4 @@
-version=4
-opts=pgpsigurlmangle=s/$/.asc/ \
-https://www.nntb.no/~dreibh/rserpool/  download/rsplib-(.*)\.tar\.xz
+Version: 5
+Source: https://www.nntb.no/~dreibh/rserpool/index.html
+Matching-Pattern: download/rsplib-(.*)\.tar\.xz
+Pgp-Sig-Url-Mangle: s/$/.asc/
