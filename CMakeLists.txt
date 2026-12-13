@@ -26,7 +26,6 @@
 # Contact: thomas.dreibholz@gmail.com
 
 CMAKE_MINIMUM_REQUIRED(VERSION 3.10)
-PROJECT(rsplib LANGUAGES C CXX)
 
 SET(BUILD_MAJOR "3")
 SET(BUILD_MINOR "5")
