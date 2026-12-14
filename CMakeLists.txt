@@ -26,12 +26,20 @@
 # Contact: thomas.dreibholz@gmail.com
 
 CMAKE_MINIMUM_REQUIRED(VERSION 3.10)
-PROJECT(rsplib LANGUAGES C CXX)
 
 SET(BUILD_MAJOR "3")
 SET(BUILD_MINOR "5")
-SET(BUILD_PATCH "10")
+SET(BUILD_PATCH "11~rc0")
 SET(BUILD_VERSION ${BUILD_MAJOR}.${BUILD_MINOR}.${BUILD_PATCH})
+STRING(REGEX MATCH "^[0-9]+(\\.[0-9]+)?(\\.[0-9]+)?(\\.[0-9]+)?" CMAKE_COMPAT_VERSION "${BUILD_MAJOR}.${BUILD_MINOR}.${BUILD_PATCH}")
+PROJECT(rsplib
+        VERSION      "${CMAKE_COMPAT_VERSION}"
+        LANGUAGES    C CXX
+        HOMEPAGE_URL "https://www.nntb.no/~dreibh/rserpool")
+SET(PROJECT_SOURCE_URL     "https://github.com/dreibh/rsplib")
+SET(PROJECT_BUGTRACKER_URL "https://github.com/dreibh/rsplib/issues")
+SET(PROJECT_COPYRIGHT      "Copyright (C) 2009-2026 by Thomas Dreibholz")
+
 
 
 #############################################################################
@@ -42,10 +50,20 @@ INCLUDE(CheckCCompilerFlag)
 INCLUDE(CheckCSourceCompiles)
 INCLUDE(CheckCSourceRuns)
 INCLUDE(CheckFunctionExists)
+INCLUDE(CheckCXXSourceCompiles)
 INCLUDE(CheckIncludeFile)
 INCLUDE(CheckStructHasMember)
 INCLUDE(CheckSymbolExists)
+INCLUDE(CheckTypeSize)
+INCLUDE(FindPackageHandleStandardArgs)
 INCLUDE(GNUInstallDirs)
+
+
+#############################################################################
+#### TESTING                                                             ####
+#############################################################################
+
+INCLUDE(CTest)
 
 
 #############################################################################
@@ -60,10 +78,14 @@ LIST(APPEND CPACK_SOURCE_IGNORE_FILES "^${PROJECT_SOURCE_DIR}/${CMAKE_PROJECT_NA
 LIST(APPEND CPACK_SOURCE_IGNORE_FILES "\\\\.make$|\\\\.log$")
 LIST(APPEND CPACK_SOURCE_IGNORE_FILES "/CMakeCache\\\\.txt$")
 LIST(APPEND CPACK_SOURCE_IGNORE_FILES "/(CMakeFiles|CMakeScripts|_CPack_Packages)/")
+LIST(APPEND CPACK_SOURCE_IGNORE_FILES "/LC_MESSAGES/|\\\\.pot$|\\\\.merged\\\\.po$|\\\\.g?mo$")
 LIST(APPEND CPACK_SOURCE_IGNORE_FILES "/package-version\\\\.h$")
 LIST(APPEND CPACK_SOURCE_IGNORE_FILES "/packaging\\\\.conf$")
 LIST(APPEND CPACK_SOURCE_IGNORE_FILES "^${PROJECT_SOURCE_DIR}/(po.*/|src.*/|)Makefile$")
-LIST(APPEND CPACK_SOURCE_IGNORE_FILES "^${PROJECT_SOURCE_DIR}/(po.*|src.*|[^/]*)\\\\.cmake$")
+LIST(APPEND CPACK_SOURCE_IGNORE_FILES "/(cmake_install|CTestTestfile)\\\\.cmake$")
+LIST(APPEND CPACK_SOURCE_IGNORE_FILES "^${PROJECT_SOURCE_DIR}/[^/]*\\\\.cmake$")
+LIST(APPEND CPACK_SOURCE_IGNORE_FILES "^${PROJECT_SOURCE_DIR}/DartConfiguration\\\\.tcl$")
+LIST(APPEND CPACK_SOURCE_IGNORE_FILES "^${PROJECT_SOURCE_DIR}/Testing/")
 INCLUDE(CPack)
 
 ADD_CUSTOM_TARGET(dist COMMAND ${CMAKE_MAKE_PROGRAM} clean package_source)
@@ -75,12 +97,12 @@ ADD_CUSTOM_TARGET(dist COMMAND ${CMAKE_MAKE_PROGRAM} clean package_source)
 
 IF(NOT TARGET uninstall)
    CONFIGURE_FILE(
-      "${CMAKE_CURRENT_SOURCE_DIR}/cmake_uninstall.cmake.in"
-      "${CMAKE_CURRENT_BINARY_DIR}/cmake_uninstall.cmake"
-      IMMEDIATE @ONLY)
+      "${CMAKE_CURRENT_SOURCE_DIR}/cmake/cmake-uninstall.cmake.in"
+      "${CMAKE_CURRENT_BINARY_DIR}/cmake-uninstall.cmake"
+      @ONLY)
 
    ADD_CUSTOM_TARGET(uninstall
-      COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_BINARY_DIR}/cmake_uninstall.cmake)
+      COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_BINARY_DIR}/cmake-uninstall.cmake)
 ENDIF()
 
 
@@ -105,6 +127,10 @@ ELSEIF (CMAKE_SYSTEM_NAME MATCHES "SunOS")
    ADD_DEFINITIONS(-D_XPG4_2 -D__EXTENSIONS__)
 ELSEIF (CMAKE_SYSTEM_NAME MATCHES "Darwin")
    MESSAGE(STATUS "${CMAKE_SYSTEM_NAME} supported")
+# ELSEIF (CMAKE_SYSTEM_NAME MATCHES "GNU")
+   # GNU Hurd does not support SCTP!
+# ELSEIF (CMAKE_SYSTEM_NAME MATCHES "Darwin")
+   # Darwin does not support SCTP!
 ELSE()
    MESSAGE(FATAL_ERROR "${CMAKE_SYSTEM_NAME} not supported (yet?)")
 ENDIF()
@@ -220,16 +246,16 @@ IF (WITH_QT OR WITH_KDE)
    ENDIF()
    IF ((NOT Qt6_FOUND) AND (NOT Qt5_FOUND))
       MESSAGE(FATAL_ERROR
-            "Cannot find Qt! Try:\n"
-            " * Ubuntu/Debian: sudo apt install -y qt6-base-dev\n"
-            " * Fedora:        sudo dnf install -y qt6-qtbase-devel\n"
-            " * OpenSUSE:      sudo zypper install -y libqt6-qtbase-devel\n"
-            " * Alpine:        sudo apk add qt6-qtbase-dev\n"
-            " * FreeBSD:       sudo pkg install -y qt6-base\n"
-            " * NetBSD:        sudo pkgin -y install qt6-qtbase\n"
-            " * OpenBSD:       sudo pkg_add qt6-qtbase\n"
-            " * Solaris:       sudo pkg install library/qt6 print/cups\n"
-            " * Apple:         brew install qt")
+              "Cannot find Qt! Try:\n"
+              " * Ubuntu/Debian: sudo apt install -y qt6-base-dev\n"
+              " * Fedora:        sudo dnf install -y qt6-qtbase-devel\n"
+              " * OpenSUSE:      sudo zypper install -y qt6-base-devel\n"
+              " * Alpine:        sudo apk add qt6-qtbase-dev\n"
+              " * FreeBSD:       sudo pkg install -y qt6-base\n"
+              " * NetBSD:        sudo pkgin -y install qt6-qtbase\n"
+              " * OpenBSD:       sudo pkg_add qt6-qtbase\n"
+              " * Solaris:       sudo pkg install library/qt6 print/cups\n"
+              " * Apple:         brew install qt")
    ELSEIF (Qt6_FOUND)
       SET(QT_FOUND TRUE)
       SET(QT_VERSION_MAJOR ${Qt6_VERSION_MAJOR})
@@ -239,27 +265,30 @@ IF (WITH_QT OR WITH_KDE)
    ENDIF()
    MESSAGE("Using Qt version ${QT_VERSION_MAJOR}!")
 
-   FIND_PROGRAM(LRELEASE lrelease lrelease-qt${QT_VERSION_MAJOR}
-                PATHS /usr/pkg/qt${QT_VERSION_MAJOR}/bin
+   FIND_PROGRAM(LRELEASE
+                NAMES lrelease-qt${QT_VERSION_MAJOR}
+                      lrelease${QT_VERSION_MAJOR}
+                      lrelease
+                NAMES_PER_DIR
+                HINTS ${QT_BIN_DIR}
+                      /usr/pkg/qt${QT_VERSION_MAJOR}/bin
                       /usr/local/lib/qt${QT_VERSION_MAJOR}/bin
                       /usr/lib64/qt${QT_VERSION_MAJOR}/bin
-                      /usr/lib/qt${QT_VERSION_MAJOR}/bin
-                      /usr/bin
-                REQUIRED)
+                      /usr/lib/qt${QT_VERSION_MAJOR}/bin)
    IF (LRELEASE)
       MESSAGE("LRelease found: ${LRELEASE}!")
    ELSE()
       MESSAGE(FATAL_ERROR
-             "Cannot find Qt Linguist's LRelease tool! Try:\n"
-             " * Ubuntu/Debian: sudo apt install -y qt6-l10n-tools\n"
-             " * Fedora:        sudo dnf install -y qt6-linguist\n"
-             " * OpenSUSE:      sudo zypper install -y qt6-tools-linguist\n"
-             " * Alpine:        sudo apk add qt6-qttools\n"
-             " * FreeBSD:       sudo pkg install -y qt6-tools\n"
-             " * NetBSD:        sudo pkgin -y install qt6-qttools\n"
-             " * OpenBSD:       sudo pkg_add qt6-qttools\n"
-             " * Solaris:       sudo pkg install library/qt6\n"
-             " * Apple:         brew install qt")
+              "Cannot find Qt Linguist's LRelease tool! Try:\n"
+              " * Ubuntu/Debian: sudo apt install -y qt6-l10n-tools\n"
+              " * Fedora:        sudo dnf install -y qt6-linguist\n"
+              " * OpenSUSE:      sudo zypper install -y qt6-linguist-devel\n"
+              " * Alpine:        sudo apk add qt6-qttools\n"
+              " * FreeBSD:       sudo pkg install -y qt6-tools\n"
+              " * NetBSD:        sudo pkgin -y install qt6-qttools\n"
+              " * OpenBSD:       sudo pkg_add qt6-qttools\n"
+              " * Solaris:       sudo pkg install library/qt6\n"
+              " * Apple:         brew install qt")
    ENDIF()
 ENDIF()
 
@@ -419,7 +448,7 @@ IF (WITH_ICONS)
               " * Ubuntu/Debian: sudo apt install -y inkscape\n"
               " * Fedora:        sudo dnf install -y inkscape\n"
               " * OpenSUSE:      sudo zypper install -y inkscape\n"
-              " * Alpine:        sudo apk add inkscape\n"
+              " * Alpine:        sudo apk add inkscape font-dejavu\n"
               " * FreeBSD:       sudo pkg install -y inkscape\n"
               " * NetBSD:        sudo pkgin -y install inkscape\n"
               " * OpenBSD:       sudo pkg_add inkscape\n"

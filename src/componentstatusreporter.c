@@ -36,6 +36,7 @@
 #include "randomizer.h"
 
 #include <math.h>
+#include <strings.h>
 #include <sys/utsname.h>
 
 

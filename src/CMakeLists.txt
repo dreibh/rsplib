@@ -640,9 +640,6 @@ IF (WITH_TEST_PROGRAMS)
    ADD_EXECUTABLE(attacker attacker.cc)
    TARGET_LINK_LIBRARIES(attacker libtdbreakdetector-shared librsplib-shared ${SCTP_LIBRARY} ${CMAKE_THREAD_LIBS_INIT})
 
-   # ADD_EXECUTABLE(t1 t1.c)
-   # TARGET_LINK_LIBRARIES(t1 librsplib ${SCTP_LIBRARY} ${CMAKE_THREAD_LIBS_INIT})
-
 ENDIF()
 
 

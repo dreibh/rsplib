@@ -1,5 +1,5 @@
 # GitHub Actions Scripts
-# Copyright (C) 2021-2026 by Thomas Dreibholz
+# Copyright (C) 2021-2027 by Thomas Dreibholz
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -37,20 +37,22 @@ jobs:
       matrix:
         include:
           # ====== FreeBSD ==================================================
-          - label: "FreeBSD 15.0 with Clang/x86_64"
-            release: "15.0"
+          - label: "FreeBSD 15.1 with Clang/x86_64"
+            release: "15.1"
             cc: clang
             cxx: clang++
-          - label: "FreeBSD 14.4 with Clang/x86_64"
-            release: "14.4"
+          - label: "FreeBSD 14.5 with Clang/x86_64"
+            release: "14.5"
             cc: clang
             cxx: clang++
 
     # ###### Build commands #################################################
     name: ${{ matrix.label }}
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Test in FreeBSD
         id: test
         uses: vmactions/freebsd-vm@v1
@@ -73,22 +75,24 @@ jobs:
       matrix:
         include:
           # ====== FreeBSD ==================================================
-          - label: "FreeBSD 14.4 with Clang/ARMv8"
-            release: "14.4"
+          - label: "FreeBSD 14.5 with Clang/ARMv8"
+            release: "14.5"
             architecture: aarch64
             cc: clang
             cxx: clang++
-          - label: "FreeBSD 14.4 with Clang/RISC-V"
-            release: "14.4"
+          - label: "FreeBSD 14.5 with Clang/RISC-V"
+            release: "14.5"
             architecture: riscv64
             cc: clang
             cxx: clang++
 
     # ###### Build commands #################################################
     name: ${{ matrix.label }}
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Test in FreeBSD
         id: test
         uses: vmactions/freebsd-vm@v1

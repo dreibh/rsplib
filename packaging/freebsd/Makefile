@@ -1,5 +1,5 @@
 PORTNAME=	rsplib
-DISTVERSION=	3.5.10
+DISTVERSION=	3.5.11~rc0
 CATEGORIES=	net
 MASTER_SITES=	https://www.nntb.no/~dreibh/rserpool/download/
 
@@ -11,13 +11,13 @@ LICENSE=	GPLv3+
 LICENSE_FILE=	${WRKSRC}/COPYING
 
 BUILD_DEPENDS=	gm:graphics/GraphicsMagick \
-		mutool:graphics/mupdf
+		pdf2svg:graphics/pdf2svg
 
 USES=		cmake desktop-file-utils ghostscript:10,build gl qt:6 \
 		shebangfix tar:xz
 USE_GL=		opengl
 USE_LDCONFIG=	yes
-USE_QT=		base
+USE_QT=		base tools:build
 
 SHEBANG_FILES=	src/scriptingserviceexample
 
