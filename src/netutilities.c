@@ -57,10 +57,10 @@
 #include <assert.h>
 #if defined(__sun) && defined(__SVR4)
 #include <sys/sockio.h>
-#ifndef CMSG_SPACE
+#if !defined(CMSG_SPACE) && defined(_CMSG_HDR_ALIGN) && defined(_CMSG_DATA_ALIGN)
 #define CMSG_SPACE(len) (_CMSG_HDR_ALIGN(sizeof(struct cmsghdr)) + _CMSG_DATA_ALIGN(len))
 #endif
-#ifndef CMSG_LEN
+#if !defined(CMSG_LEN) && defined(_CMSG_HDR_ALIGN)
 #define CMSG_LEN(len) (_CMSG_HDR_ALIGN(sizeof(struct cmsghdr)) + (len))
 #endif
 #endif
@@ -75,6 +75,23 @@
 
 
 #ifdef HAVE_KERNEL_SCTP
+
+#if (!defined(HAVE_SCTP_SENDX) && !defined(HAVE_SCTP_SENDV)) || !defined(HAVE_SCTP_CONNECTX)
+static void mapIPv4ToIPv6(const struct sockaddr_in* in4,
+                          struct sockaddr_in6*      out6)
+{
+   memset(out6, 0, sizeof(*out6));
+   out6->sin6_family = AF_INET6;
+   out6->sin6_port   = in4->sin_port;
+#ifdef HAVE_SIN6_LEN
+   out6->sin6_len    = sizeof(*out6);
+#endif
+   out6->sin6_addr.s6_addr[10] = 0xff;
+   out6->sin6_addr.s6_addr[11] = 0xff;
+   memcpy(&out6->sin6_addr.s6_addr[12], &in4->sin_addr, 4);
+}
+#endif
+
 #ifndef HAVE_SCTP_SENDX
 ssize_t sctp_sendx(int                           sd,
                    const void*                   data,
@@ -88,8 +105,9 @@ ssize_t sctp_sendx(int                           sd,
    iov.iov_base = (void*)data;
    iov.iov_len  = len;
 
-   void*     infoPtr = NULL;
-   socklen_t infolen = 0;
+#ifdef HAVE_SCTP_SENDV
+   void*        infoPtr  = NULL;
+   socklen_t    infolen  = 0;
    unsigned int infoType = SCTP_SENDV_NOINFO;
 
    struct sctp_sendv_spa spa;
@@ -117,13 +135,165 @@ ssize_t sctp_sendx(int                           sd,
       }
 
       infoType = SCTP_SENDV_SPA;
-      infoPtr = &spa;
-      infolen = sizeof(spa);
+      infoPtr  = &spa;
+      infolen  = sizeof(spa);
    }
 
    return sctp_sendv(sd, &iov, 1, addrs, addrcnt, infoPtr, infolen, infoType, flags);
+#else
+   struct sockaddr_in6    mappedTo;
+   const struct sockaddr* rawTo = NULL;
+   const struct sockaddr* to    = NULL;
+   socklen_t              tolen = 0;
+   if((addrs != NULL) && (addrcnt > 0)) {
+      rawTo = getBestScopedAddress(addrs, addrcnt);
+      to    = rawTo;
+      tolen = (socklen_t)getSocklen(to);
+      if(rawTo->sa_family == AF_INET) {
+         union sockaddr_union localAddr;
+         socklen_t            localLen = sizeof(localAddr);
+         memset(&localAddr, 0, sizeof(localAddr));
+         if((ext_getsockname(sd, &localAddr.sa, &localLen) == 0) &&
+            (localAddr.sa.sa_family == AF_INET6)) {
+            mapIPv4ToIPv6((const struct sockaddr_in*)rawTo, &mappedTo);
+            to    = (const struct sockaddr*)&mappedTo;
+            tolen = (socklen_t)sizeof(mappedTo);
+         }
+      }
+   }
+
+   union {
+      struct cmsghdr cmsg;
+      char           buf[CMSG_SPACE(sizeof(struct sctp_sndrcvinfo))];
+   } cbuf;
+
+   struct msghdr msg;
+   memset(&msg, 0, sizeof(msg));
+   msg.msg_name    = (void*)to;
+   msg.msg_namelen = tolen;
+   msg.msg_iov     = &iov;
+   msg.msg_iovlen  = 1;
+
+   if(sinfo != NULL) {
+      struct sctp_sndrcvinfo sri = *sinfo;
+      if(sri.sinfo_timetolive > 0) {
+#ifdef MSG_PR_SCTP
+         sri.sinfo_flags |= MSG_PR_SCTP;
+#endif
+      }
+      if((to != NULL) && (sri.sinfo_assoc_id != 0)) {
+#ifdef SCTP_ADDR_OVER
+         sri.sinfo_flags |= SCTP_ADDR_OVER;
+#elif defined(MSG_ADDR_OVER)
+         sri.sinfo_flags |= MSG_ADDR_OVER;
+#endif
+      }
+
+      memset(&cbuf, 0, sizeof(cbuf));
+      msg.msg_control    = cbuf.buf;
+      msg.msg_controllen = sizeof(cbuf.buf);
+
+      struct cmsghdr* cmsg = CMSG_FIRSTHDR(&msg);
+      cmsg->cmsg_level   = IPPROTO_SCTP;
+      cmsg->cmsg_type    = SCTP_SNDRCV;
+      cmsg->cmsg_len     = CMSG_LEN(sizeof(struct sctp_sndrcvinfo));
+      memcpy(CMSG_DATA(cmsg), &sri, sizeof(struct sctp_sndrcvinfo));
+      msg.msg_controllen = cmsg->cmsg_len;
+   }
+
+   ssize_t sent = ext_sendmsg(sd, &msg, flags);
+   if((sent < 0)                  &&
+      (to != NULL)                &&
+      (to->sa_family == AF_INET)  &&
+      ((errno == EAFNOSUPPORT) || (errno == EINVAL))) {
+      const int origErrno = errno;
+      mapIPv4ToIPv6((const struct sockaddr_in*)to, &mappedTo);
+      msg.msg_name    = (void*)&mappedTo;
+      msg.msg_namelen = (socklen_t)sizeof(mappedTo);
+      sent = ext_sendmsg(sd, &msg, flags);
+      if((sent < 0) && ((errno == EAFNOSUPPORT) || (errno == EINVAL))) {
+         errno = origErrno;
+      }
+   }
+   return(sent);
+#endif
 }
 #endif
+
+#ifndef HAVE_SCTP_CONNECTX
+static int connectSingleAddress(int                    sd,
+                                const struct sockaddr* addr)
+{
+   union sockaddr_union localAddr;
+   socklen_t            localLen = sizeof(localAddr);
+   struct sockaddr_in6  mappedAddr;
+
+   memset(&localAddr, 0, sizeof(localAddr));
+   if((addr->sa_family == AF_INET)                          &&
+      (ext_getsockname(sd, &localAddr.sa, &localLen) == 0)  &&
+      (localAddr.sa.sa_family == AF_INET6)) {
+      mapIPv4ToIPv6((const struct sockaddr_in*)addr, &mappedAddr);
+      return(ext_connect(sd, (const struct sockaddr*)&mappedAddr, (socklen_t)sizeof(mappedAddr)));
+   }
+
+   int result = ext_connect(sd, addr, (socklen_t)getSocklen(addr));
+   if((result < 0)                 &&
+      (addr->sa_family == AF_INET) &&
+      ((errno == EAFNOSUPPORT) || (errno == EINVAL))) {
+      const int origErrno = errno;
+      mapIPv4ToIPv6((const struct sockaddr_in*)addr, &mappedAddr);
+      result = ext_connect(sd, (const struct sockaddr*)&mappedAddr, (socklen_t)sizeof(mappedAddr));
+      if((result < 0) && ((errno == EAFNOSUPPORT) || (errno == EINVAL))) {
+         errno = origErrno;
+      }
+   }
+   return(result);
+}
+
+int sctp_connectx(int              sd,
+                  struct sockaddr* addrs,
+                  int              addrcnt,
+                  sctp_assoc_t*    id)
+{
+   if((addrs == NULL) || (addrcnt <= 0)) {
+      errno = EINVAL;
+      return(-1);
+   }
+   if(id != NULL) {
+      *id = 0;
+   }
+
+   const struct sockaddr* bestAddress = getBestScopedAddress(addrs, addrcnt);
+   int                    result      = connectSingleAddress(sd, bestAddress);
+   int                    savedErrno  = errno;
+   if((result < 0)                &&
+      (savedErrno != EINPROGRESS) &&
+      (savedErrno != EALREADY)    &&
+      (savedErrno != EISCONN)     &&
+      (savedErrno != EINTR)) {
+      const struct sockaddr* candidate = addrs;
+      for(int i = 0; i < addrcnt; i++) {
+         const size_t candidateLen = getSocklen(candidate);
+         if((candidate != bestAddress) &&
+            (addresscmp(candidate, bestAddress, true) != 0)) {
+            result     = connectSingleAddress(sd, candidate);
+            savedErrno = errno;
+            if((result == 0)               ||
+               (savedErrno == EINPROGRESS) ||
+               (savedErrno == EALREADY)    ||
+               (savedErrno == EISCONN)     ||
+               (savedErrno == EINTR)) {
+               break;
+            }
+         }
+         candidate = (const struct sockaddr*)((const char*)candidate + candidateLen);
+      }
+   }
+   errno = savedErrno;
+   return(result);
+}
+#endif
+
 #endif
 
 #ifdef USE_SELECT
@@ -1829,7 +1999,9 @@ int connectplus(int                   sockfd,
    packedAddresses = pack_sockaddr_union(addressArray, addresses);
    if(packedAddresses) {
       result = sctp_connectx(sockfd, packedAddresses, addresses, NULL);
+      const int savedErrno = errno;
       free(packedAddresses);
+      errno = savedErrno;
    }
    else {
       result = -ENOMEM;
@@ -2063,30 +2235,50 @@ bool tuneSCTP(const int                  sockfd,
    fprintf(stdlog, "Tuning SCTP parameters of assoc %u:\n", sockfd);
    LOG_END
 
+   memset(&rtoinfo, 0, sizeof(rtoinfo));
    size = (socklen_t)sizeof(rtoinfo);
    rtoinfo.srto_assoc_id = assocID;
+#if defined(__sun) && defined(__SVR4) && defined(HAVE_KERNEL_SCTP)
+   if(sctp_opt_info(sockfd, assocID, SCTP_RTOINFO, &rtoinfo, &size) < 0) {
+#else
    if(ext_getsockopt(sockfd, IPPROTO_SCTP, SCTP_RTOINFO, &rtoinfo, &size) < 0) {
+#endif
       LOG_WARNING
       logerror("getsockopt SCTP_RTOINFO failed -> skipping assoc configuration");
       LOG_END
       return(false);
    }
+   memset(&peerParams, 0, sizeof(peerParams));   // ANY address
    size = (socklen_t)sizeof(peerParams);
    peerParams.spp_assoc_id = assocID;
-   memset(&peerParams.spp_address, 0, sizeof(peerParams.spp_address));   // ANY address
    peerParams.spp_address.ss_family = AF_INET6;
+#if defined(__sun) && defined(__SVR4) && defined(HAVE_KERNEL_SCTP)
+   if(sctp_opt_info(sockfd, assocID, SCTP_PEER_ADDR_PARAMS, &peerParams, &size) < 0) {
+      size = (socklen_t)sizeof(peerParams);
+      peerParams.spp_assoc_id = assocID;
+      peerParams.spp_address.ss_family = AF_INET;
+      if(sctp_opt_info(sockfd, assocID, SCTP_PEER_ADDR_PARAMS, &peerParams, &size) < 0) {
+#else
    if(ext_getsockopt(sockfd, IPPROTO_SCTP, SCTP_PEER_ADDR_PARAMS, &peerParams, &size) < 0) {
+      size = (socklen_t)sizeof(peerParams);
+      peerParams.spp_assoc_id = assocID;
       peerParams.spp_address.ss_family = AF_INET;
       if(ext_getsockopt(sockfd, IPPROTO_SCTP, SCTP_PEER_ADDR_PARAMS, &peerParams, &size) < 0) {
+#endif
          LOG_WARNING
          logerror("getsockopt SCTP_PEER_ADDR_PARAMS failed -> skipping assoc configuration");
          LOG_END
          return(false);
       }
    }
+   memset(&assocParams, 0, sizeof(assocParams));
    size = (socklen_t)sizeof(assocParams);
    assocParams.sasoc_assoc_id = assocID;
+#if defined(__sun) && defined(__SVR4) && defined(HAVE_KERNEL_SCTP)
+   if(sctp_opt_info(sockfd, assocID, SCTP_ASSOCINFO, &assocParams, &size) < 0) {
+#else
    if(ext_getsockopt(sockfd, IPPROTO_SCTP, SCTP_ASSOCINFO, &assocParams, &size) < 0) {
+#endif
       LOG_WARNING
       logerror("getsockopt SCTP_ASSOCINFO failed -> skipping assoc configuration");
       LOG_END
@@ -2112,11 +2304,17 @@ bool tuneSCTP(const int                  sockfd,
    if(parameters->MaxRTO != 0) {
       rtoinfo.srto_max = parameters->MaxRTO;
    }
+#if !defined(HAVE_KERNEL_SCTP) || (defined(HAVE_SPP_FLAGS) && defined(SPP_HB_ENABLE))
    peerParams.spp_hbinterval = parameters->HeartbeatInterval;
    peerParams.spp_flags      = 0;
    if(parameters->HeartbeatInterval != 0) {
       peerParams.spp_flags |= SPP_HB_ENABLE;
    }
+#else
+   if(parameters->HeartbeatInterval != 0) {
+      peerParams.spp_hbinterval = parameters->HeartbeatInterval;
+   }
+#endif
    if(parameters->PathMaxRxt != 0) {
       peerParams.spp_pathmaxrxt = parameters->PathMaxRxt;
    }

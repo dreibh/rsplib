@@ -63,6 +63,19 @@ extern "C" {
 
 
 #ifdef HAVE_KERNEL_SCTP
+#if !defined(SCTP_UNORDERED) && defined(MSG_UNORDERED)
+#define SCTP_UNORDERED MSG_UNORDERED
+#endif
+#if !defined(SCTP_ADDR_OVER) && defined(MSG_ADDR_OVER)
+#define SCTP_ADDR_OVER MSG_ADDR_OVER
+#endif
+#if !defined(SCTP_ABORT) && defined(MSG_ABORT)
+#define SCTP_ABORT MSG_ABORT
+#endif
+#if !defined(SCTP_EOF) && defined(MSG_EOF)
+#define SCTP_EOF MSG_EOF
+#endif
+
 #ifndef HAVE_SCTP_SENDX
 ssize_t sctp_sendx(int                           sd,
                    const void*                   data,
@@ -71,6 +84,12 @@ ssize_t sctp_sendx(int                           sd,
                    int                           addrcnt,
                    const struct sctp_sndrcvinfo* sinfo,
                    int                           flags);
+#endif
+#ifndef HAVE_SCTP_CONNECTX
+int sctp_connectx(int              sd,
+                  struct sockaddr* addrs,
+                  int              addrcnt,
+                  sctp_assoc_t*    id);
 #endif
 #endif
 
